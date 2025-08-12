@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Aplikasi Analisis Keamanan Kata Sandi — SHA-256</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--accent:#06b6d4;--muted:#94a3b8;--good:#16a34a;--warn:#f59e0b;--bad:#ef4444}
+    *{box-sizing:border-box}
+    body{font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,"Helvetica Neue",Arial; margin:0; min-height:100vh; background:linear-gradient(180deg,#071021 0%, #06202d 100%); color:#e6eef6; display:flex; align-items:center; justify-content:center; padding:28px}
+    .container{width:100%; max-width:980px}
+    header{display:flex;align-items:center;gap:16px;margin-bottom:18px}
+    h1{font-size:20px;margin:0}
+    p.lead{margin:0;color:var(--muted);font-size:13px}
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01)); padding:20px;border-radius:12px; box-shadow: 0 6px 30px rgba(2,6,23,0.6)}
+    .grid{display:grid;grid-template-columns:1fr 360px; gap:18px}
+    label{font-size:13px;color:var(--muted);display:block;margin-bottom:8px}
+    input[type=password], input[type=text], textarea, select{width:100%;padding:10px 12px;border-radius:8px;border:1px solid rgba(255,255,255,0.05);background:transparent;color:inherit;font-size:14px}
+    .row{display:flex;gap:8px}
+    button{background:var(--accent);color:#042023;border:none;padding:9px 12px;border-radius:8px;font-weight:600;cursor:pointer}
+    button.ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted)}
+    .meter{height:12px;border-radius:8px;background:rgba(255,255,255,0.04);overflow:hidden}
+    .meter > i{display:block;height:100%;width:0%;background:linear-gradient(90deg,#ef4444,#f59e0b,#16a34a);transition:width .25s ease}
+    .small{font-size:12px;color:var(--muted)}
+    .hash{word-break:break-all;background:rgba(255,255,255,0.02);padding:10px;border-radius:8px;font-family:monospace;font-size:13px}
+    .list{display:flex;flex-direction:column;gap:8px}
+    .hint{background:rgba(255,255,255,0.02);padding:10px;border-radius:8px;color:var(--muted);font-size:13px}
+    .footer{margin-top:12px;color:var(--muted);font-size:13px}
+    @media(max-width:960px){.grid{grid-template-columns:1fr}} 
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Aplikasi Analisis Keamanan Kata Sandi</h1>
+        <p class="lead">Hashing menggunakan SHA-256 • Analisis kekuatan, estimasi entropi, dan saran perbaikan</p>
+      </div>
+    </header>
+
+    <div class="card">
+      <div class="grid">
+        <main>
+          <label for="pwd">Masukkan kata sandi</label>
+          <input id="pwd" type="password" placeholder="Ketik kata sandi di sini..." autocomplete="new-password">
+          <div style="height:12px"></div>
+          <div class="row" style="margin-bottom:12px">
+            <button id="analyze">Analisis</button>
+            <button id="generate" class="ghost">Buat kata sandi kuat</button>
+            <select id="genLen" style="width:80px;padding:9px;border-radius:8px;background:transparent;color:inherit;border:1px solid rgba(255,255,255,0.06)">
+              <option value="12">12</option>
+              <option value="16" selected>16</option>
+              <option value="20">20</option>
+              <option value="32">32</option>
+            </select>
+          </div>
+
+          <section style="margin-bottom:14px">
+            <label>Kekuatan</label>
+            <div class="meter" aria-hidden><i id="meterBar" style="width:0%"></i></div>
+            <div style="display:flex;justify-content:space-between;margin-top:8px"><div id="strengthText" class="small">-</div><div id="entropyText" class="small">Entropy: - bits</div></div>
+          </section>
+
+          <section style="margin-bottom:14px">
+            <label>Hash SHA-256 (hex)</label>
+            <div id="hashOut" class="hash">-</div>
+            <div style="margin-top:8px" class="row"><button id="copyHash" class="ghost">Salin Hash</button><button id="exportReport" class="ghost">Export Laporan</button></div>
+          </section>
+
+          <section>
+            <label>Analisis Detil & Saran</label>
+            <div id="analysis" class="list">
+              <div class="hint">Tekan tombol <strong>Analisis</strong> untuk menilai kata sandi.</div>
+            </div>
+          </section>
+        </main>
+
+        <aside>
+          <label>Ringkasan Cepat</label>
+          <div class="hint">
+            <strong id="quickStrength">-</strong>
+            <div style="height:8px"></div>
+            <div class="small" id="quickAdvice">-</div>
+          </div>
+
+          <div style="height:12px"></div>
+          <label>Daftar kata sandi umum (dicek lokal)</label>
+          <div class="hint small" id="commonList">123456, password, qwerty, 111111, 12345678, abc123, password1, iloveyou, admin, welcome</div>
+
+          <div style="height:12px"></div>
+          <label>Catatan</label>
+          <div class="hint small">Aplikasi ini menghitung hash di peramban (tidak dikirim ke server). SHA-256 bersifat satu arah; gunakan &lt;strong&gt;salt&lt;/strong&gt; &amp; algoritma adaptif (PBKDF2/Argon2) untuk penyimpanan nyata.</div>
+        </aside>
+      </div>
+
+      <div class="footer">Built with Web Crypto API • Local analysis • Tidak mengirim data ke server</div>
+    </div>
+  </div>
+
+  <script>
+    // Small list of common passwords (local check)
+    const COMMON = new Set(["123456","password","qwerty","111111","12345678","abc123","password1","iloveyou","admin","welcome"]);
+
+    function toHex(buffer){
+      const bytes = new Uint8Array(buffer);
+      return Array.from(bytes).map(b=>b.toString(16).padStart(2,'0')).join('');
+    }
+
+    async function sha256(str){
+      const enc = new TextEncoder();
+      const data = enc.encode(str);
+      const hash = await crypto.subtle.digest('SHA-256', data);
+      return toHex(hash);
+    }
+
+    function charsetPool(pwd){
+      let pool = 0;
+      if(/[a-z]/.test(pwd)) pool += 26;
+      if(/[A-Z]/.test(pwd)) pool += 26;
+      if(/[0-9]/.test(pwd)) pool += 10;
+      if(/[^A-Za-z0-9]/.test(pwd)) pool += 32; // rough symbol count
+      return pool;
+    }
+
+    function estimateEntropyBits(pwd){
+      if(!pwd) return 0;
+      // If password matches common list, report very low
+      if(COMMON.has(pwd)) return 8;
+      const pool = charsetPool(pwd) || 1;
+      const bits = Math.log2(Math.pow(pool, pwd.length));
+      // Penalize repeated sequences
+      const seqPenalty = repetitionPenalty(pwd);
+      return Math.max(0, Math.round(bits - seqPenalty));
+    }
+
+    function repetitionPenalty(pwd){
+      // Simple heuristic: penalize long repeats / sequences
+      let penalty = 0;
+      // repeated char runs
+      const runs = pwd.match(/(.)\1{2,}/g);
+      if(runs) penalty += runs.length * 6;
+      // sequences like abcdef or 12345
+      if(/[a-z]{3,}/i.test(pwd)) penalty += 4;
+      if(/\d{3,}/.test(pwd)) penalty += 4;
+      return penalty;
+    }
+
+    function strengthFromEntropy(bits){
+      if(bits < 28) return {label:'Sangat Lemah', pct:15, color:'var(--bad)'};
+      if(bits < 36) return {label:'Lemah', pct:35, color:'var(--warn)'};
+      if(bits < 60) return {label:'Cukup', pct:60, color:'var(--warn)'};
+      if(bits < 80) return {label:'Kuat', pct:80, color:'var(--good)'};
+      return {label:'Sangat Kuat', pct:98, color:'var(--good)'};
+    }
+
+    function analyzeDetails(pwd, bits){
+      const items = [];
+      if(!pwd) { items.push('Kata sandi kosong — masukkan kata sandi untuk dianalisis.'); return items; }
+      if(COMMON.has(pwd)) items.push('Kata sandi ini ada dalam daftar kata sandi yang sangat umum — jangan gunakan.');
+      if(pwd.length < 8) items.push('Panjang kurang dari 8 karakter — mudah ditebak.');
+      if(pwd.length >= 8 && pwd.length < 12) items.push('Panjang sedang — pertimbangkan menambah panjang menjadi 12+ karakter.');
+      if(/^[a-z]+$/.test(pwd)) items.push('Hanya huruf kecil — tambahkan huruf besar, angka, dan simbol.');
+      if(/^[A-Z]+$/.test(pwd)) items.push('Hanya huruf besar — tambahkan huruf kecil, angka, dan simbol.');
+      if(/^[0-9]+$/.test(pwd)) items.push('Hanya angka — ini sangat lemah.');
+      if(/^[a-z0-9]+$/.test(pwd) && /[a-z]/.test(pwd) && /\d/.test(pwd)) items.push('Hanya huruf + angka — tambahkan simbol untuk meningkatkan entropi.');
+      if(/[^A-Za-z0-9]/.test(pwd)) items.push('Mengandung simbol — ini bagus untuk entropi.');
+      if(/[A-Z]/.test(pwd) && /[a-z]/.test(pwd) && /\d/.test(pwd) && /[^A-Za-z0-9]/.test(pwd)) items.push('Memiliki variasi kategori karakter — kombinasi baik.');
+      if(/password/i.test(pwd) || /pass/i.test(pwd)) items.push('Mengandung kata "password" — hindari penggunaan kata umum/terkait.');
+      if(bits < 40) items.push('Entropy rendah — rentan terhadap tebakan/brute force. Gunakan frase sandi panjang atau generator acak.');
+      if(bits >= 40 && bits < 70) items.push('Entropy sedang — sudah lebih baik, tetapi bisa ditingkatkan.');
+      if(bits >= 70) items.push('Entropy tinggi — kata sandi cukup kuat, asalkan tidak dipakai ulang.');
+
+      // actionable tips
+      items.push('\nSaran: gunakan passphrase (4+ kata acak), tambahkan simbol, atau gunakan password manager untuk menyimpan kata sandi unik.');
+      return items;
+    }
+
+    // UI wiring
+    const pwdInput = document.getElementById('pwd');
+    const analyzeBtn = document.getElementById('analyze');
+    const generateBtn = document.getElementById('generate');
+    const genLen = document.getElementById('genLen');
+    const meterBar = document.getElementById('meterBar');
+    const strengthText = document.getElementById('strengthText');
+    const entropyText = document.getElementById('entropyText');
+    const hashOut = document.getElementById('hashOut');
+    const analysisDiv = document.getElementById('analysis');
+    const quickStrength = document.getElementById('quickStrength');
+    const quickAdvice = document.getElementById('quickAdvice');
+    const copyHash = document.getElementById('copyHash');
+    const exportReport = document.getElementById('exportReport');
+
+    analyzeBtn.addEventListener('click', async ()=>{
+      const pwd = pwdInput.value || '';
+      const hash = await sha256(pwd);
+      const bits = estimateEntropyBits(pwd);
+      const strength = strengthFromEntropy(bits);
+
+      // update meter
+      meterBar.style.width = strength.pct + '%';
+      strengthText.textContent = strength.label;
+      entropyText.textContent = 'Entropy: ' + bits + ' bits';
+      hashOut.textContent = hash;
+
+      // color meter via gradient hack: set CSS variable on element
+      meterBar.style.background = `linear-gradient(90deg, ${strength.color}, rgba(255,255,255,0.04))`;
+
+      // analysis list
+      const details = analyzeDetails(pwd, bits);
+      analysisDiv.innerHTML = '';
+      details.forEach(d=>{
+        const el = document.createElement('div'); el.className='hint small'; el.style.padding='8px'; el.textContent = d; analysisDiv.appendChild(el);
+      });
+
+      quickStrength.textContent = strength.label + ' • ' + (pwd.length? pwd.length + ' chars' : '0 chars');
+      quickAdvice.textContent = details[0] || 'No issues found.';
+    });
+
+    generateBtn.addEventListener('click', ()=>{
+      const len = parseInt(genLen.value,10) || 16;
+      const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*()-_=+[]{}<>?';
+      let out = '';
+      const arr = new Uint32Array(len);
+      crypto.getRandomValues(arr);
+      for(let i=0;i<len;i++){ out += chars[arr[i] % chars.length]; }
+      pwdInput.value = out;
+      analyzeBtn.click();
+    });
+
+    copyHash.addEventListener('click', async ()=>{
+      const text = hashOut.textContent || '';
+      if(!text || text === '-') return alert('Tidak ada hash untuk disalin. Lakukan analisis dulu.');
+      await navigator.clipboard.writeText(text);
+      alert('Hash SHA-256 disalin ke clipboard.');
+    });
+
+    exportReport.addEventListener('click', ()=>{
+      const pwd = pwdInput.value || '(tidak diisi)';
+      const hash = hashOut.textContent || '-';
+      const bits = estimateEntropyBits(pwd);
+      const details = analyzeDetails(pwd, bits).join('\n');
+      const now = new Date().toISOString();
+      const report = `Laporan Analisis Kata Sandi\nTanggal: ${now}\n\nKata sandi (input): ${pwd}\nSHA-256: ${hash}\nEstimated entropy: ${bits} bits\n\nDetil:\n${details}\n\nCatatan: Hash dihitung secara lokal di peramban.`;
+      const blob = new Blob([report], {type:'text/plain'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = 'report-password.txt'; a.click(); URL.revokeObjectURL(url);
+    });
+
+    // Convenience: analyze on enter
+    pwdInput.addEventListener('keydown', (e)=>{ if(e.key === 'Enter'){ analyzeBtn.click(); } });
+
+    // Initial example
+    // document.getElementById('pwd').value = '';
+  </script>
+</body>
+</html>
